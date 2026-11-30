@@ -14,9 +14,12 @@
       @if (!ready() && !error()) { <p role="status">กำลังเชื่อมต่อ…</p> }
       @if (demoMode()) { <p>โหมดทดลอง ข้อมูลจะอยู่ในเบราว์เซอร์เครื่องนี้</p> }
       @if (ownerMode && !demoMode()) {
-        <button class="primary" type="button" [disabled]="!ready() || busy()" (click)="login()">
-          ยืนยันบัญชี Admin ด้วย Google
-        </button>
+        <form class="form" (submit)="$event.preventDefault(); enterOwner(ownerPassword.value)">
+          <label>รหัสผ่าน
+            <input #ownerPassword type="password" autocomplete="current-password" required>
+          </label>
+          <button class="primary" type="submit" [disabled]="!ready() || busy()">เข้าสู่ระบบ</button>
+        </form>
       } @else {
         <form class="form" (submit)="$event.preventDefault(); ownerMode ? enterDemoOwner(credential.value) : enterPlayer(credential.value)">
           <label>Gmail

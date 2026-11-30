@@ -180,15 +180,21 @@ export class AppComponent {
     this.screen.set('home');
   }
 
-  login(): void {
+  enterOwner(password: string): void {
     void this.run(async () => {
-      const redirect = new URL('./', document.baseURI);
-      if (this.ownerMode) redirect.searchParams.set('owner', '1');
-      const { error } = await this.client!.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo: redirect.href, queryParams: { prompt: 'select_account' } },
+      const client = this.client!;
+      const { error } = await client.auth.signInWithPassword({
+        email: 'tachasit.kw@gmail.com',
+        password,
       });
-      if (error) throw new Error('เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่');
+      if (error) throw new Error('เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบรหัสผ่าน');
+
+      try {
+        await this.loadSession();
+      } catch (error) {
+        await client.auth.signOut({ scope: 'local' });
+        throw error;
+      }
     });
   }
 
