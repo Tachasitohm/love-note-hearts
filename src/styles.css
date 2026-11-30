@@ -1,4 +1,4 @@
-:root { color-scheme: light; font-family: system-ui, sans-serif; color: #35243d; background: #fff7f5; }
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #35243d; background: #fff5f8; }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 280px; min-height: 100vh; background: radial-gradient(ellipse at 80% 0, #fae4ed, transparent 55%); }
 button { font: inherit; cursor: pointer; color: inherit; touch-action: manipulation; }
@@ -11,7 +11,7 @@ h2 { font-size: clamp(1.25rem, 4vw, 1.75rem); }
 .bar { max-width: 59rem; margin: auto; padding: .9rem 1rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
 .brand { border: 0; background: transparent; font-weight: 800; color: #752c59; padding: .6rem 0; }
 main { max-width: 59rem; margin: auto; padding: 0 1rem 2rem; }
-.hero { padding: clamp(1.35rem, 5vw, 3rem); border-radius: 1.7rem; background: #4a2e56; color: #fff5f9; min-height: 13.5rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.hero { padding: clamp(1.35rem, 5vw, 3rem); border-radius: 1.7rem; background: #692e56; color: #fff5f9; min-height: 13.5rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
 .hero p { color: #f5dcef; }
 .hero-art { color: #fbb4cb; font-size: clamp(3rem, 12vw, 7.5rem); transform: rotate(14deg); }
 .games { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; margin-top: 1rem; }
@@ -27,10 +27,10 @@ main { max-width: 59rem; margin: auto; padding: 0 1rem 2rem; }
 .game-info span, .best { color: #624d62; font-size: .9rem; line-height: 1.45; }
 .best { grid-column: 2; font-weight: 700; }
 .primary, .quiet, .mail { padding: .65rem 1.05rem; min-height: 2.75rem; border-radius: 1rem; border: 1px solid transparent; font-weight: 700; }
-.primary { background: #713858; color: white; }
+.primary { background: #91365b; color: white; }
 .primary:hover { background: #572543; }
 .quiet { background: #fff9fc; border-color: #e9d3e1; }
-.mail { width: 100%; margin-top: 1rem; background: #fbe3ed; color: #753454; }
+.mail { width: 100%; margin-top: 1rem; background: #f9dae8; color: #753454; }
 .mail:disabled { background: #fbefef; color: #735c67; }
 .panel { max-width: 36rem; margin: .5rem auto; padding: clamp(1rem, 4vw, 2.3rem); background: #fffdfc; border: 1px solid #efdce8; border-radius: 1.5rem; box-shadow: 0 8px 30px #61315514; }
 .stats { display: flex; gap: .55rem; flex-wrap: wrap; margin: .9rem 0; }
@@ -68,3 +68,53 @@ main { max-width: 59rem; margin: auto; padding: 0 1rem 2rem; }
 .game-card:disabled, .primary:disabled { opacity: .65; }
 .owner { max-width: 48rem; }
 .log { padding: .7rem; margin: .5rem 0; border-radius: .65rem; background: #f9ecf2; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+
+body {
+  background:
+    radial-gradient(ellipse at 15% 6%, #fff0d9 0%, transparent 37%),
+    radial-gradient(ellipse at 85% 12%, #facee4 0%, transparent 49%),
+    #fff5f8;
+}
+.hero {
+  overflow: hidden;
+  background: linear-gradient(125deg, #633054, #913b68);
+  box-shadow: 0 .8rem 2rem #6b315c24;
+}
+.hero-art, .love-stamp {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 35% 35% 40% 40%;
+  background: #ffe0e9;
+  color: #9d365e;
+  transform: rotate(10deg);
+  aspect-ratio: 1;
+}
+.hero-art { width: clamp(3.8rem, 20vw, 9rem); font-size: clamp(2rem, 9vw, 5rem); }
+.love-stamp { width: 3.4rem; margin: 0 auto 1.1rem; font-size: 1.75rem; }
+app-root:has(.login-panel) {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 100svh;
+}
+app-root:has(.login-panel) > .bar { width: 100%; }
+main:has(.login-panel) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1rem 1rem 2.5rem;
+}
+.login-panel { width: min(100%, 29rem); margin: 0; text-align: center; }
+.login-panel .form label { text-align: start; }
+.heart-note { background: #ffedf3; border: 1px solid #efc2d5; padding: .75rem 1rem; border-radius: 1rem; margin: .5rem 0 1rem; }
+
+.question-config { margin: 1rem 0 1.6rem; padding: clamp(.85rem, 3vw, 1.4rem); border: 1px solid #efd2df; border-radius: 1.15rem; background: #fff4f8; }
+.question-config h3 { margin-bottom: .5rem; }
+.question-list { padding-inline-start: 1.25rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
+.question-list li + li { margin-top: .4rem; }
+.success-note { color: #27533b; background: #e6f5e9; border-radius: .75rem; padding: .5rem .8rem; }

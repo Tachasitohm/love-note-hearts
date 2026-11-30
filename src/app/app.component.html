@@ -1,5 +1,5 @@
 <header class="bar">
-  <button class="brand" type="button" [disabled]="busy()" (click)="home()">♡ พักเล่นกับเธอ</button>
+  <button class="brand" type="button" [disabled]="busy()" (click)="home()">♡ สำหรับเบบี๋</button>
   @if (role()) {
     <button class="quiet" type="button" [disabled]="busy()" (click)="logout()">ออกจากระบบ</button>
   }
@@ -8,36 +8,53 @@
 <main>
   @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
   @if (!role()) {
-    <section class="panel">
-      <h1>{{ ownerMode() ? 'เข้าสู่ระบบเจ้าของ' : 'เข้ามาเล่นกัน' }}</h1>
+    <section class="panel login-panel">
+      @if (!ownerMode) { <span class="love-stamp" aria-hidden="true">♥</span> }
+      <h1>{{ ownerMode ? 'เข้าสู่ระบบเจ้าของ' : 'สำหรับเบบี๋' }}</h1>
       @if (!ready() && !error()) { <p role="status">กำลังเชื่อมต่อ…</p> }
-      <form class="form" (submit)="$event.preventDefault(); login(credential.value, password.value)">
-        <label>{{ ownerMode() ? 'อีเมลเจ้าของ' : 'วันเดือนปีเกิด (พ.ศ.)' }}
-          <input #credential [type]="ownerMode() ? 'email' : 'password'"
-            [attr.inputmode]="ownerMode() ? 'email' : 'numeric'"
-            [attr.autocomplete]="ownerMode() ? 'username' : 'current-password'" required>
-        </label>
-        <label [hidden]="!ownerMode()">รหัสผ่านเจ้าของ
-          <input #password type="password" autocomplete="current-password" [required]="ownerMode()">
-        </label>
-        @if (!ownerMode()) { <p>คำตอบเติมหัวใจและเวลาเข้าเล่นจะถูกบันทึกให้เจ้าของเว็บอ่านได้</p> }
-        <button class="primary" type="submit" [disabled]="!ready() || busy()">เข้าสู่ระบบ</button>
-      </form>
-      <button class="quiet mode" type="button" [disabled]="busy()"
-        (click)="credential.value = ''; password.value = ''; ownerMode.set(!ownerMode())">
-        {{ ownerMode() ? 'กลับไปหน้าเข้าเล่น' : 'สำหรับเจ้าของเว็บ' }}
-      </button>
+      @if (demoMode()) { <p>โหมดทดลอง ข้อมูลจะอยู่ในเบราว์เซอร์เครื่องนี้</p> }
+      @if (ownerMode && !demoMode()) {
+        <button class="primary" type="button" [disabled]="!ready() || busy()" (click)="login()">
+          ยืนยันบัญชี Admin ด้วย Google
+        </button>
+      } @else {
+        <form class="form" (submit)="$event.preventDefault(); ownerMode ? enterDemoOwner(credential.value) : enterPlayer(credential.value)">
+          <label>Gmail
+            <input #credential type="email" autocomplete="email" required>
+          </label>
+          @if (!ownerMode && !demoMode()) { <p>คำตอบเติมหัวใจและเวลาเข้าเล่นจะถูกบันทึกให้เจ้าของเว็บอ่านได้</p> }
+          <button class="primary" type="submit" [disabled]="!ready() || busy()">เข้าสู่ระบบ</button>
+        </form>
+      }
+      @if (ownerMode) { <p><a href="./">กลับไปหน้าเข้าเล่น</a></p> }
     </section>
   } @else if (role() === 'owner') {
     @if (dashboard(); as data) {
       <section class="panel owner">
-        <h1>หน้าของเจ้าของ</h1>
-        <h2>คำถามเติมหัวใจ</h2>
-        <form class="form" (submit)="$event.preventDefault(); addQuestion(prompt.value, prompt)">
-          <label>คำถามใหม่ <textarea #prompt rows="3" maxlength="500" required></textarea></label>
-          <button class="primary" type="submit" [disabled]="busy()">เพิ่มคำถาม</button>
-        </form>
-        <ul>@for (item of data.questions; track item.id) { <li>{{ item.prompt }}</li> }</ul>
+        <h1>หน้า Admin</h1>
+        <section class="question-config" aria-labelledby="question-title">
+          <h2 id="question-title">เพิ่มคำถามเติมหัวใจ</h2>
+          <p>เบบี๋จะเห็นทีละข้อเมื่อหัวใจหมด คำถามที่ตอบแล้วจะไม่ขึ้นซ้ำ</p>
+          <form class="form" (submit)="$event.preventDefault(); saveQuestion(prompt.value, prompt)">
+            <label>{{ editingQuestion() === null ? 'คำถามใหม่' : 'แก้ไขคำถาม' }}
+              <textarea #prompt rows="3" maxlength="500" required
+                placeholder="เช่น วันนี้มีเรื่องอะไรที่ทำให้เบบี๋ยิ้ม?"
+                (input)="questionSaved.set(false)"></textarea>
+            </label>
+            <button class="primary" type="submit" [disabled]="busy()">บันทึกคำถาม</button>
+            @if (editingQuestion() !== null) {
+              <button class="quiet" type="button" [disabled]="busy()" (click)="cancelEdit(prompt)">ยกเลิกการแก้ไข</button>
+            }
+          </form>
+          @if (questionSaved()) { <p class="success-note" role="status">บันทึกคำถามแล้ว</p> }
+          <h3>คำถามที่บันทึกไว้ ({{ data.questions.length }})</h3>
+          <ul class="question-list">
+            @for (item of data.questions; track item.id) {
+              <li>{{ item.prompt }} <button class="quiet" type="button" [disabled]="busy()" (click)="editQuestion(item, prompt)">แก้ไข</button></li>
+            }
+            @empty { <li>เพิ่มคำถามแรกเพื่อให้เบบี๋ใช้เติมหัวใจได้</li> }
+          </ul>
+        </section>
         <h2>คำตอบที่ได้รับ</h2>
         @for (item of data.answers; track $index) {
           <article class="log"><strong>{{ item.prompt }}</strong><p>{{ item.answer }}</p>
@@ -59,10 +76,13 @@
   <section class="heart-bar" aria-label="หัวใจคงเหลือ">
     <span class="heart-count" aria-hidden="true">{{ '♥'.repeat(hearts()) + '♡'.repeat(5 - hearts()) }}</span>
     <strong>{{ hearts() }}/5 หัวใจ</strong>
-    @if ((screen() === 'home' || (screen() === 'result' && resultSaved())) && hearts() < 5) {
-      <button class="quiet" type="button" [disabled]="busy()" (click)="openRefill()">ตอบคำถามเติมหัวใจ</button>
+    @if ((screen() === 'home' || (screen() === 'result' && resultSaved())) && hearts() === 0) {
+      <button class="quiet" type="button" [disabled]="busy()" (click)="openRefill()">ตอบคำถามรับ 1 หัวใจ</button>
     }
   </section>
+  @if (hearts() === 0 && (screen() === 'home' || (screen() === 'result' && resultSaved()))) {
+    <p class="heart-note" role="status">หัวใจหมดแล้วเบบี๋ ตอบคำถามหนึ่งข้อแล้วกลับไปเล่นต่อได้เลย ♡</p>
+  }
   @switch (screen()) {
     @case ('refill') {
       <section class="panel">
@@ -72,24 +92,27 @@
             <label>{{ item.prompt }} <textarea #answerText maxlength="1000" rows="4" required></textarea></label>
             <button class="primary" type="submit" [disabled]="busy()">ส่งคำตอบ รับ 1 หัวใจ</button>
           </form>
-        } @else { <p>เจ้าของยังไม่ได้เพิ่มคำถาม</p> }
+        } @else {
+          <p role="status">ตอนนี้ไม่มีคำถามใหม่แล้ว รอคำถามใหม่เพื่อเติมหัวใจนะเบบี๋ ♡</p>
+          <button class="quiet" type="button" [disabled]="busy()" (click)="openRefill()">เช็กคำถามใหม่</button>
+        }
         <button class="quiet mode" type="button" [disabled]="busy()" (click)="home()">กลับหน้าเกม</button>
       </section>
     }
     @case ('home') {
       <section class="hero">
         <div>
-          <h1>พักเล่นกับเธอ</h1>
-          <p>เลือกเกมสั้น ๆ เล่นแก้เบื่อ แล้วลองทำลายสถิติของตัวเอง</p>
+          <h1>สำหรับเบบี๋</h1>
+          <p>วันนี้เบบี๋อยากเล่นเกมไหนดี?</p>
         </div>
-        <div class="hero-art" aria-hidden="true">✿</div>
+        <div class="hero-art" aria-hidden="true">♥</div>
       </section>
       <section class="games" aria-label="เลือกเกม">
         @for (item of games; track item.id) {
           <button class="game-card" type="button" [disabled]="busy() || hearts() === 0" (click)="start(item)">
             <span class="icon" [class]="item.id" aria-hidden="true">{{ item.icon }}</span>
             <span class="game-info"><strong>{{ item.name }}</strong><span>{{ item.detail }}</span></span>
-            <span class="best">สูงสุด {{ best()[item.id] ?? 0 }}</span>
+            <span class="best">ด่าน {{ levels()[item.id] ?? 1 }} · สูงสุด {{ best()[item.id] ?? 0 }}</span>
           </button>
         }
       </section>
@@ -101,7 +124,7 @@
     @case ('play') {
       <section class="panel">
         <h1>{{ game()?.name }}</h1>
-        @if (game(); as item) { <p>เป้าหมาย {{ goal[item.id] }}</p> }
+        @if (game(); as item) { <p>ด่าน {{ level() }} · {{ goal()[item.id] }}</p> }
         <button class="quiet" type="button" [disabled]="busy()" (click)="home()">ยอมแพ้รอบนี้</button>
         <div class="stats">
           <span>คะแนน <strong>{{ score() }}</strong></span>
@@ -111,7 +134,7 @@
         </div>
         @switch (game()?.id) {
           @case ('match') {
-            <p>เปิดการ์ดทีละสองใบ · ใช้ไป {{ attempts }}/16 ครั้ง</p>
+            <p>เปิดการ์ดทีละสองใบ · ใช้ไป {{ attempts }}/{{ rules().attempts }} ครั้ง</p>
             <div class="grid four">
               @for (card of cards(); track $index; let i = $index) {
                 @let visible = flipped().includes(i) || matched().includes(i);
@@ -120,25 +143,6 @@
                   [attr.aria-disabled]="visible" (click)="flip(i)">{{ visible ? card : '?' }}</button>
               }
             </div>
-          }
-          @case ('quiz') {
-            @if (round()[questionIndex()]; as question) {
-              <p>ข้อ {{ questionIndex() + 1 }} / {{ round().length }}</p>
-              <h2>{{ question.prompt }}</h2>
-              <div class="answers">
-                @for (choice of question.choices; track $index; let i = $index) {
-                  <button class="answer" type="button" (click)="answer(i, question)" [disabled]="selected() !== null"
-                    [class.correct]="selected() !== null && i === question.answer"
-                    [class.incorrect]="selected() === i && i !== question.answer">{{ choice }}</button>
-                }
-              </div>
-              @if (selected() !== null) {
-                <p role="status">{{ selected() === question.answer ? 'ตอบถูก +10 คะแนน' : 'คำตอบคือ ' + question.choices[question.answer] }}</p>
-                <button class="primary" type="button" (click)="nextQuestion()">{{ questionIndex() + 1 === round().length ? 'ดูคะแนน' : 'ข้อถัดไป' }}</button>
-              }
-            } @else {
-              <p>ยังไม่มีคำถามในคลัง</p>
-            }
           }
           @case ('tap') {
             <p>แตะช่องที่มีดอกไม้ก่อนหมดเวลา</p>
@@ -163,11 +167,12 @@
             @if (problem(); as sum) {
               <p>ตอบถูก +1 คะแนน ตอบผิดเสีย 1 คะแนน</p>
               <h2 class="equation">{{ sum.prompt }}</h2>
-              <div class="answers math-answers">
-                @for (choice of sum.choices; track $index; let i = $index) {
-                  <button class="answer" type="button" (click)="solve(i)">{{ choice }}</button>
-                }
-              </div>
+              <form class="form" (submit)="$event.preventDefault(); solve(sumAnswer.value); sumAnswer.value = ''">
+                <label>พิมพ์คำตอบ
+                  <input #sumAnswer inputmode="numeric" pattern="[0-9]+" autocomplete="off" required>
+                </label>
+                <button class="primary" type="submit">ตอบ</button>
+              </form>
             }
           }
         }
@@ -177,7 +182,7 @@
       @if (game(); as item) {
         <section class="panel result">
           <h1>จบรอบแล้ว</h1>
-          <p>{{ item.name }} · {{ resultSaved() ? (won() ? 'ชนะ · หัวใจเท่าเดิม' : 'แพ้ · เสีย 1 หัวใจ') : 'จบรอบ' }}</p>
+          <p>{{ item.name }} · {{ resultSaved() ? (won() ? (level() < maxLevel ? 'ชนะ · ปลดล็อกด่าน ' + (level() + 1) : 'ชนะ · ผ่านด่านสูงสุด') : 'แพ้ · เสีย 1 หัวใจ') : 'จบรอบ' }}</p>
           <strong class="big-score">{{ score() }}</strong>
           <p>คะแนนรอบนี้ · สถิติสูงสุด {{ best()[item.id] ?? 0 }}</p>
           @if (!resultSaved()) {
@@ -185,7 +190,7 @@
             @if (!busy()) { <button class="primary" type="button" (click)="saveResult()">ลองบันทึกอีกครั้ง</button> }
           }
           <div class="actions">
-            <button class="primary" type="button" [disabled]="!resultSaved() || busy() || hearts() === 0" (click)="start(item)">เล่นอีกครั้ง</button>
+            <button class="primary" type="button" [disabled]="!resultSaved() || busy() || hearts() === 0" (click)="start(item)">{{ won() && level() < maxLevel ? 'เล่นด่านถัดไป' : 'เล่นอีกครั้ง' }}</button>
             <button class="quiet" type="button" [disabled]="!resultSaved() || busy()" (click)="home()">เลือกเกมอื่น</button>
           </div>
           @if (item.id === 'match' && unlocked() && resultSaved()) {

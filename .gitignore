@@ -2,3 +2,7 @@ node_modules/
 .angular/
 dist/
 src/runtime-config.json
+
+local-preview/
+
+private-setup/

@@ -31,18 +31,16 @@ jobs:
         env:
           ARCADE_URL: ${{ vars.SUPABASE_URL }}
           ARCADE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          ARCADE_PLAYER: ${{ vars.ARCADE_PLAYER_EMAIL }}
         run: |
           node <<'JS'
           const fs = require('node:fs');
-          const { ARCADE_URL, ARCADE_KEY, ARCADE_PLAYER } = process.env;
-          if (!ARCADE_URL || !ARCADE_KEY?.startsWith('sb_publishable_') || !ARCADE_PLAYER) {
-            throw new Error('Set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and ARCADE_PLAYER_EMAIL in repository variables.');
+          const { ARCADE_URL, ARCADE_KEY } = process.env;
+          if (!ARCADE_URL || !ARCADE_KEY?.startsWith('sb_publishable_')) {
+            throw new Error('Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in repository variables.');
           }
           fs.writeFileSync('src/runtime-config.json', JSON.stringify({
             supabaseUrl: ARCADE_URL,
             supabaseKey: ARCADE_KEY,
-            playerEmail: ARCADE_PLAYER,
           }));
           JS
       - run: npm run build

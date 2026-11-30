@@ -1,5 +1,4 @@
 {
   "supabaseUrl": "https://YOUR-PROJECT.supabase.co",
-  "supabaseKey": "YOUR-PUBLISHABLE-KEY",
-  "playerEmail": "player@example.com"
+  "supabaseKey": "YOUR-PUBLISHABLE-KEY"
 }
