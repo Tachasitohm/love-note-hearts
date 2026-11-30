@@ -1,0 +1,54 @@
+name: Publish Angular to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/configure-pages@v5
+      - run: npm ci
+      - name: Write public connection settings
+        env:
+          ARCADE_URL: ${{ vars.SUPABASE_URL }}
+          ARCADE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          ARCADE_PLAYER: ${{ vars.ARCADE_PLAYER_EMAIL }}
+        run: |
+          node <<'JS'
+          const fs = require('node:fs');
+          const { ARCADE_URL, ARCADE_KEY, ARCADE_PLAYER } = process.env;
+          if (!ARCADE_URL || !ARCADE_KEY?.startsWith('sb_publishable_') || !ARCADE_PLAYER) {
+            throw new Error('Set SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and ARCADE_PLAYER_EMAIL in repository variables.');
+          }
+          fs.writeFileSync('src/runtime-config.json', JSON.stringify({
+            supabaseUrl: ARCADE_URL,
+            supabaseKey: ARCADE_KEY,
+            playerEmail: ARCADE_PLAYER,
+          }));
+          JS
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
