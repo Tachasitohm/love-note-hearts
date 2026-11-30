@@ -122,11 +122,7 @@ begin
     select a.role into allowed_role from arcade_private.allowed_accounts a
       join auth.users u on a.email = lower(u.email)
       where a.role = 'owner' and u.id = auth.uid() and u.email_confirmed_at is not null
-        and auth.jwt()->'amr' @> '[{"method":"oauth"}]'::jsonb
-        and exists (
-          select 1 from auth.identities i where i.user_id = u.id and i.provider = 'google'
-            and lower(i.identity_data->>'email') = a.email
-        );
+        and auth.jwt()->'amr' @> '[{"method":"password"}]'::jsonb;
     if not found then raise exception 'บัญชีนี้ไม่มีสิทธิ์ Admin'; end if;
     acting_member_id := auth.uid();
     if action = 'login' then

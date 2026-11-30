@@ -43,7 +43,7 @@ jobs:
             supabaseKey: ARCADE_KEY,
           }));
           JS
-      - run: npm run build
+      - run: npm run build -- --output-hashing=all
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

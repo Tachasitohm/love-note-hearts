@@ -25,7 +25,6 @@
           <label>Gmail
             <input #credential type="email" autocomplete="email" required>
           </label>
-          @if (!ownerMode && !demoMode()) { <p>คำตอบเติมหัวใจและเวลาเข้าเล่นจะถูกบันทึกให้เจ้าของเว็บอ่านได้</p> }
           <button class="primary" type="submit" [disabled]="!ready() || busy()">เข้าสู่ระบบ</button>
         </form>
       }

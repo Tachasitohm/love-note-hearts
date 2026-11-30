@@ -14,7 +14,7 @@ Angular 21 · จับคู่การ์ด แตะดอกไม้ จ�
 node .\local-preview\preview.cjs
 ```
 
-คำสั่งนี้เปิดฟอร์มกรอก Gmail เพื่อเข้าเล่นที่ http://127.0.0.1:4300/ หน้า Admin อยู่ที่ URL เดิมที่เติม `?owner=1` และยืนยันผ่าน Google เพื่อทดสอบการล็อกอินจริง ให้คัดลอก `src/runtime-config.example.json` เป็น `src/runtime-config.json` แล้วใส่ Project URL และ Publishable key ของ Supabase ตามหัวข้อถัดไป
+คำสั่งนี้เปิดฟอร์มกรอก Gmail เพื่อเข้าเล่นที่ http://127.0.0.1:4300/ หน้า Admin อยู่ที่ URL เดิมที่เติม `?owner=1` และกรอกรหัสผ่านของเจ้าของเพียงช่องเดียว (เว็บใช้อีเมล `tachasit.kw@gmail.com` อัตโนมัติ) เพื่อทดสอบการล็อกอินจริง ให้คัดลอก `src/runtime-config.example.json` เป็น `src/runtime-config.json` แล้วใส่ Project URL และ Publishable key ของ Supabase ตามหัวข้อถัดไป
 
 หากอยากลองเกมด้วยข้อมูลทดลองก่อน ให้หยุดโปรแกรมด้วย Ctrl+C แล้วรัน `node .\local-preview\preview.cjs --demo` จากนั้นเปิดหน้าเดิมแล้วกรอก Gmail ตามบทบาทแล้วกด **เข้าสู่ระบบ** โหมดนี้ใช้ตัวอย่างและข้อมูลในเบราว์เซอร์ ไม่ส่งอีเมลหรือเชื่อม Supabase ลองเล่นจนชนะหนึ่งรอบเพื่อดูด่านถัดไป หรือกดยอมแพ้ 5 รอบเพื่อเปิดคำถาม แล้วกลับไปดูคำตอบที่หน้าเจ้าของโดยใช้เบราว์เซอร์เดิม
 
@@ -24,11 +24,11 @@ node .\local-preview\preview.cjs
 
 1. เปิดโปรเจกต์ Supabase เดิม ไปที่ **SQL Editor → New query** วางทั้งหมดจาก `supabase/setup.sql` แล้วกด Run
 2. เปิด New query อีกครั้ง วางและรัน `private-setup/enable-accounts.sql` เพื่อเปิดสิทธิ์ Gmail ทั้งสองตามบทบาทที่กำหนดไว้ ไฟล์นี้ถูกละเว้นโดย Git
-3. เปิด **Anonymous Sign-Ins** ใน Supabase สำหรับผู้เล่น จากนั้นตั้ง Google OAuth สำหรับ Admin ตาม [คู่มือ Supabase](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) สร้าง OAuth client แบบ Web application ใน Google Cloud แล้วใส่ **Callback URL ของ Supabase** ใน Authorized redirect URIs ของ Google จากนั้นนำ Client ID กับ Client Secret ไปใส่ใน Google provider ที่ Supabase โดยเก็บ Client Secret ไว้ที่ Supabase เท่านั้น ถ้า Google OAuth ยังอยู่โหมด Testing ให้เพิ่ม Gmail ทั้งสองเป็น Test users
-4. ใน **Supabase → Authentication → URL Configuration** ตั้ง **Site URL** เป็นลิงก์ GitHub Pages ของเกม และเพิ่ม URL ที่ใช้ใน **Redirect URLs** สำหรับทดสอบให้เพิ่ม `http://127.0.0.1:4300/` และ `http://127.0.0.1:4300/?owner=1` หากใช้ลิงก์ Admin แยกบนเว็บจริงให้เพิ่ม URL ที่ลงท้าย `?owner=1` ด้วย
-5. เปิดให้ Supabase Auth สร้างผู้ใช้ใหม่สำหรับการเข้าเล่นครั้งแรกและการยืนยันบัญชี Admin ผู้เล่นกรอกอีเมลที่กำหนดแล้วกดเข้าสู่ระบบ โดยไม่ต้องใช้รหัสหรืออีเมลยืนยัน ระบบจะใช้ความคืบหน้าผู้เล่นชุดเดิมจากอีเมลที่ตั้งไว้
+3. เปิด **Anonymous Sign-Ins** สำหรับผู้เล่น และเปิด **Email** ใน **Authentication → Sign In / Providers** สำหรับเจ้าของเว็บ จากนั้นสร้างผู้ใช้ `tachasit.kw@gmail.com` พร้อมรหัสผ่านสำหรับเว็บนี้และยืนยันอีเมลใน **Authentication → Users**
+4. ถ้าเคยตั้งฐานข้อมูลรุ่น Google OAuth ไว้แล้ว ให้รัน `supabase/owner-password.sql` ใน SQL Editor เพื่อเปลี่ยนเงื่อนไขยืนยันตัวตนของเจ้าของ
+5. เปิดให้ Supabase Auth สร้างผู้ใช้ใหม่สำหรับการเข้าเล่นครั้งแรก ผู้เล่นกรอกอีเมลที่กำหนดแล้วกดเข้าสู่ระบบ โดยไม่ต้องใช้รหัสหรืออีเมลยืนยัน ระบบจะใช้ความคืบหน้าผู้เล่นชุดเดิมจากอีเมลที่ตั้งไว้
 
-ผู้ที่รู้ Gmail ผู้เล่นสามารถเข้าแทนและส่งคำตอบในชื่อผู้เล่นได้เนื่องจากทางเข้าใช้การตรวจชื่ออีเมลเท่านั้น ผู้เล่นไม่สามารถอ่านประวัติย้อนหลังหรือแก้คำถาม หน้า Admin ใช้ Google ยืนยันตัวตน และเข้าจากลิงก์ที่ลงท้าย `?owner=1` บัญชี Admin เพิ่มและแก้ไขคำถามได้ ประวัติเดิมแสดงข้อความคำถามที่บันทึกในตอนตอบ
+ผู้ที่รู้ Gmail ผู้เล่นสามารถเข้าแทนและส่งคำตอบในชื่อผู้เล่นได้เนื่องจากทางเข้าใช้การตรวจชื่ออีเมลเท่านั้น ผู้เล่นไม่สามารถอ่านประวัติย้อนหลังหรือแก้คำถาม หน้า Admin ใช้ Supabase Auth ตรวจรหัสผ่านของอีเมลเจ้าของ และเข้าจากลิงก์ที่ลงท้าย `?owner=1` บัญชี Admin เพิ่มและแก้ไขคำถามได้ ประวัติเดิมแสดงข้อความคำถามที่บันทึกในตอนตอบ
 
 ## 3. อัปเดต repo เดิมและสร้าง QR
 
@@ -39,9 +39,11 @@ node .\local-preview\preview.cjs
 ```powershell
 git remote -v
 git status --short
-git add .
-git commit -m "Use Gmail sign-in and open-ended questions"
+git add -- .github angular.json package.json package-lock.json tsconfig.json src supabase README.md .gitignore
+git commit -m "Use password-only owner login"
 git push
 ```
 
 ถ้า repo ตั้ง Pages ครั้งแรก ไปที่แท็บ **Actions** แล้วรัน **Publish Angular to GitHub Pages** บน `main` หลังตั้งค่าครบ ตรวจว่า Actions แสดงงานสำเร็จก่อนเปิดเว็บใน Settings → Pages เข้าเป็นเจ้าของเพื่อเพิ่มคำถามอย่างน้อยหนึ่งข้อ แล้วทดลองล็อกอินผู้เล่นบนมือถือ ใช้ลิงก์หน้าเล่นใน Chrome เพื่อดาวน์โหลด QR หรือใช้ QR เดิมของ GitHub Pages หาก URL เดิม
+
+ไฟล์ `admin-qr.png` เปิดหน้าเจ้าของที่ https://tachasitohm.github.io/love-note-hearts/?owner=1 หลัง deploy ให้กรอกรหัสที่ตั้งใน Supabase
