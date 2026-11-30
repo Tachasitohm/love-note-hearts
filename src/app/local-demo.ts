@@ -10,6 +10,10 @@ function freshState() {
     levels: {} as Record<string, number>,
     best: {} as Record<string, number>,
     unlocked: false,
+    encouragementRepeat: true,
+    encouragementConsecutiveViews: 2,
+    encouragementSeen: [] as number[],
+    encouragements: [] as { id: number; body: string; image_url?: string | null }[],
     questions: [{ id: 1, prompt: 'วันนี้มีเรื่องอะไรที่ทำให้เบบี๋ยิ้ม?' }],
     answers: [] as { questionId?: number; prompt: string; answer: string; created_at: string }[],
     logins: [] as { role: Role; created_at: string }[],
@@ -22,11 +26,11 @@ export class LocalDemo {
   private activeGame = '';
   private state = freshState();
 
-  constructor() {
+  private loadLatest(): void {
     try {
       const saved = localStorage.getItem(storageKey);
+      this.state = saved ? { ...freshState(), ...JSON.parse(saved) } : freshState();
       if (saved) {
-        this.state = { ...freshState(), ...JSON.parse(saved) };
         for (const answer of this.state.answers) {
           answer.questionId ??= this.state.questions.find(question => question.prompt === answer.prompt)?.id;
         }
@@ -42,6 +46,7 @@ export class LocalDemo {
   }
 
   call(action: string, payload: Record<string, unknown>) {
+    this.loadLatest();
     const now = new Date().toISOString();
     const state = this.state;
     let won: boolean | null = null;
@@ -50,13 +55,25 @@ export class LocalDemo {
       if (action === 'add_question') {
         state.questions.push({ id: state.questions.length + 1, prompt: String(payload['prompt']).trim() });
       }
+      if (action === 'add_encouragement') {
+        state.encouragements.push({ id: Math.max(0, ...state.encouragements.map(message => message.id), ...state.encouragementSeen) + 1, body: String(payload['body']).trim(), image_url: typeof payload['imageUrl'] === 'string' ? payload['imageUrl'] : null });
+        try { localStorage.setItem(storageKey, JSON.stringify(state)); }
+        catch {
+          state.encouragements.pop();
+          throw new Error('บันทึกไม่สำเร็จ พื้นที่โหมดทดลองอาจเต็ม กรุณาลองใช้รูปขนาดเล็กลง');
+        }
+      }
+      if (action === 'delete_encouragement') {
+        state.encouragements = state.encouragements.filter(item => item.id !== payload['id']);
+      }
+      if (action === 'set_encouragement_repeat') state.encouragementRepeat = payload['repeat'] === true;
       if (action === 'edit_question') {
         const item = state.questions.find(question => question.id === payload['question']);
         if (item) item.prompt = String(payload['prompt']).trim();
       }
       this.save();
       const offset = Number(payload['offset'] ?? 0);
-      return { role: this.role, questions: [...state.questions].reverse(),
+      return { role: this.role, encouragementRepeat: state.encouragementRepeat, encouragements: [...state.encouragements].reverse(), questions: [...state.questions].reverse(),
         answers: state.answers.slice(offset, offset + 100), logins: state.logins.slice(offset, offset + 100) };
     }
 
@@ -83,9 +100,28 @@ export class LocalDemo {
       state.answers.unshift({ questionId: question.id, prompt: question.prompt, answer: String(payload['answer']), created_at: now });
       state.hearts++;
     }
+    let encouragement = null;
+    if (action === 'encouragement') {
+      const lastId = state.encouragementSeen.at(-1);
+      if (state.encouragementConsecutiveViews === 1) {
+        encouragement = state.encouragements.find(item => item.id === lastId) ?? null;
+      }
+      encouragement ??= state.encouragements.find(item => !state.encouragementSeen.includes(item.id)) ?? null;
+      if (!encouragement && state.encouragementRepeat) {
+        encouragement = state.encouragementSeen
+          .filter(id => id !== lastId)
+          .map(id => state.encouragements.find(item => item.id === id))
+          .find(item => item !== undefined) ?? null;
+      }
+      if (encouragement) {
+        const id = encouragement.id;
+        state.encouragementConsecutiveViews = id === lastId ? 2 : 1;
+        state.encouragementSeen = [...state.encouragementSeen.filter(seen => seen !== id), id];
+      }
+    }
     this.save();
     return { role: this.role, hearts: state.hearts, best: state.best, unlocked: state.unlocked,
-      active: Boolean(this.activeGame), level: this.activeLevel, levels: state.levels, won, question };
+      active: Boolean(this.activeGame), level: this.activeLevel, levels: state.levels, won, question, encouragement };
   }
 
   private save(): void {

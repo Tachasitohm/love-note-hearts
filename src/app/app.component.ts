@@ -1,12 +1,14 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { LocalDemo } from './local-demo';
 import { levelRules, maxLevel } from './levels';
-import { letter } from './letter';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 interface RuntimeConfig { supabaseUrl: string; supabaseKey: string; demo?: boolean; demoEmails?: { player: string; owner: string } }
 interface RefillQuestion { id: number; prompt: string }
+interface Encouragement { id: number; body: string; image_url?: string | null }
 interface Dashboard {
+  encouragements?: Encouragement[];
+  encouragementRepeat?: boolean;
   questions: RefillQuestion[];
   answers: {prompt: string; answer: string; created_at: string}[];
   logins: {role: string; created_at: string}[];
@@ -15,12 +17,12 @@ interface ArcadeState extends Dashboard {
   role: 'player' | 'owner';
   hearts: number;
   best: Partial<Record<GameId, number>>;
-  unlocked: boolean;
   active: boolean;
   won: boolean | null;
   level: number | null;
   levels: Partial<Record<GameId, number>>;
   question: RefillQuestion | null;
+  encouragement: Encouragement | null;
 }
 
 const games = [
@@ -61,6 +63,8 @@ export class AppComponent {
   readonly ownerMode = new URLSearchParams(window.location.search).get('owner') === '1';
   readonly hearts = signal(5);
   readonly refill = signal<RefillQuestion | null>(null);
+  readonly encouragement = signal<Encouragement | null>(null);
+  readonly encouragementSaved = signal(false);
   readonly questionSaved = signal(false);
   readonly editingQuestion = signal<number | null>(null);
   readonly dashboard = signal<Dashboard | null>(null);
@@ -87,14 +91,12 @@ export class AppComponent {
   private sequenceIndex = 0;
 
   readonly games = games;
-  readonly letter = letter;
   readonly squares = Array.from({ length: 9 }, (_, index) => index);
   readonly pads = ['●', '▲', '■', '◆'];
   readonly game = signal<Game | null>(null);
-  readonly screen = signal<'home' | 'play' | 'result' | 'letter' | 'refill'>('home');
+  readonly screen = signal<'home' | 'play' | 'result' | 'refill' | 'encouragement'>('home');
   readonly score = signal(0);
   readonly best = signal<Partial<Record<GameId, number>>>({});
-  readonly unlocked = signal(false);
   readonly remaining = signal(0);
   readonly target = signal(0);
   readonly cards = signal<string[]>([]);
@@ -166,7 +168,6 @@ export class AppComponent {
       this.hearts.set(state.hearts);
       this.best.set(state.best);
       this.levels.set(state.levels ?? {});
-      this.unlocked.set(state.unlocked);
     } else {
       this.dashboard.set(state);
     }
@@ -236,6 +237,8 @@ export class AppComponent {
       this.pendingStart = undefined;
       this.pendingAnswer = undefined;
       this.refill.set(null);
+      this.encouragement.set(null);
+      this.encouragementSaved.set(false);
       this.questionSaved.set(false);
       this.editingQuestion.set(null);
       this.dashboard.set(null);
@@ -271,6 +274,53 @@ export class AppComponent {
       this.cancelEdit(input);
       this.questionSaved.set(true);
       input.focus();
+    });
+  }
+
+  saveEncouragement(input: HTMLTextAreaElement, drawing: HTMLInputElement): void {
+    void this.run(async () => {
+      this.encouragementSaved.set(false);
+      const body = input.value.trim();
+      if (!body) throw new Error('กรอกข้อความให้กำลังใจก่อนบันทึก');
+      const image = drawing.files?.[0];
+      let imageUrl: string | null = null;
+      if (image) {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(image.type) || image.size > 512000) {
+          throw new Error('เลือกไฟล์ PNG, JPG หรือ WebP ขนาดไม่เกิน 500 KB');
+        }
+        imageUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('เปิดรูปวาดไม่สำเร็จ กรุณาเลือกใหม่'));
+          reader.readAsDataURL(image);
+        });
+      }
+      await this.rpc('add_encouragement', { body, imageUrl, offset: this.logOffset() });
+      drawing.value = '';
+      input.value = '';
+      this.encouragementSaved.set(true);
+      input.focus();
+    });
+  }
+
+  setEncouragementRepeat(repeat: boolean): void {
+    void this.run(async () => {
+      await this.rpc('set_encouragement_repeat', { repeat, offset: this.logOffset() });
+    });
+  }
+
+  removeEncouragement(message: Encouragement): void {
+    if (!window.confirm('ลบข้อความให้กำลังใจนี้ใช่ไหม?')) return;
+    void this.run(async () => {
+      await this.rpc('delete_encouragement', { id: message.id, offset: this.logOffset() });
+    });
+  }
+
+  openEncouragement(): void {
+    void this.run(async () => {
+      const state = await this.rpc('encouragement');
+      this.encouragement.set(state.encouragement ?? null);
+      this.screen.set('encouragement');
     });
   }
 

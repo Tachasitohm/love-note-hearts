@@ -55,6 +55,37 @@
             @empty { <li>เพิ่มคำถามแรกเพื่อให้เบบี๋ใช้เติมหัวใจได้</li> }
           </ul>
         </section>
+        <section class="question-config" aria-labelledby="encouragement-title">
+          <h2 id="encouragement-title">ฝากข้อความให้กำลังใจ</h2>
+          <form class="form" (submit)="$event.preventDefault(); saveEncouragement(note, drawing)">
+            <label>ข้อความใหม่
+              <textarea #note rows="3" maxlength="1000" required
+                placeholder="เช่น วันนี้เหนื่อยก็พักได้นะ เค้าอยู่ข้างเบบี๋เสมอ"
+                (input)="encouragementSaved.set(false)"></textarea>
+            </label>
+            <label>แนบรูปวาด (ถ้ามี)
+              <input #drawing type="file" accept="image/png,image/jpeg,image/webp"
+                (change)="encouragementSaved.set(false)">
+              <small>PNG, JPG หรือ WebP ขนาดไม่เกิน 500 KB</small>
+            </label>
+            <button class="primary" type="submit" [disabled]="busy()">บันทึกข้อความ</button>
+          </form>
+          @if (encouragementSaved()) { <p class="success-note" role="status">ฝากข้อความไว้แล้ว</p> }
+          <button class="quiet" type="button" role="switch"
+            [attr.aria-checked]="data.encouragementRepeat ?? true" [disabled]="busy()"
+            (click)="setEncouragementRepeat(!(data.encouragementRepeat ?? true))">
+            วนข้อความเมื่ออ่านครบ · {{ (data.encouragementRepeat ?? true) ? 'เปิด' : 'ปิด' }}
+          </button>
+          <h3>ข้อความที่บันทึกไว้</h3>
+          <ul class="encouragement-list">
+            @for (message of data.encouragements ?? []; track message.id) {
+              <li>
+                {{ message.body }} @if (message.image_url) { <small>· มีรูปแนบ</small> }
+                <button class="quiet" type="button" [disabled]="busy()" (click)="removeEncouragement(message)">ลบข้อความ</button>
+              </li>
+            } @empty { <li>ยังไม่มีข้อความที่ฝากไว้</li> }
+          </ul>
+        </section>
         <h2>คำตอบที่ได้รับ</h2>
         @for (item of data.answers; track $index) {
           <article class="log"><strong>{{ item.prompt }}</strong><p>{{ item.answer }}</p>
@@ -84,6 +115,27 @@
     <p class="heart-note" role="status">หัวใจหมดแล้วเบบี๋ ตอบคำถามหนึ่งข้อแล้วกลับไปเล่นต่อได้เลย ♡</p>
   }
   @switch (screen()) {
+    @case ('encouragement') {
+      <section class="panel encouragement-panel">
+        <span class="love-stamp encouragement-stamp" aria-hidden="true">♥</span>
+        <h1>เติมกำลังใจ</h1>
+        <div aria-live="polite">
+          @if (encouragement(); as message) {
+            <div class="encouragement-reveal">
+              <blockquote>
+                @if (message.image_url) {
+                  <img [src]="message.image_url" alt="รูปวาดที่ฝากไว้ให้เบบี๋">
+                }
+                <p>{{ message.body }}</p>
+              </blockquote>
+            </div>
+          } @else {
+            <p>ยังไม่มีข้อความใหม่ ลองแวะมาใหม่ได้เสมอนะเบบี๋ ♡</p>
+          }
+        </div>
+        <button class="quiet mode" type="button" (click)="home()">กลับไปหน้าแรก</button>
+      </section>
+    }
     @case ('refill') {
       <section class="panel">
         <h1>เติมหัวใจ</h1>
@@ -96,7 +148,7 @@
           <p role="status">ตอนนี้ไม่มีคำถามใหม่แล้ว รอคำถามใหม่เพื่อเติมหัวใจนะเบบี๋ ♡</p>
           <button class="quiet" type="button" [disabled]="busy()" (click)="openRefill()">เช็กคำถามใหม่</button>
         }
-        <button class="quiet mode" type="button" [disabled]="busy()" (click)="home()">กลับหน้าเกม</button>
+        <button class="quiet mode" type="button" [disabled]="busy()" (click)="home()">กลับไปหน้าแรก</button>
       </section>
     }
     @case ('home') {
@@ -107,6 +159,9 @@
         </div>
         <div class="hero-art" aria-hidden="true">♥</div>
       </section>
+      <button class="mail encouragement-entry" type="button" [disabled]="busy()" (click)="openEncouragement()">
+        <span aria-hidden="true">♥</span> เติมกำลังใจ
+      </button>
       <section class="games" aria-label="เลือกเกม">
         @for (item of games; track item.id) {
           <button class="game-card" type="button" [disabled]="busy() || hearts() === 0" (click)="start(item)">
@@ -116,10 +171,6 @@
           </button>
         }
       </section>
-      <button class="mail" type="button" (click)="screen.set('letter')" [disabled]="!unlocked()">
-        <span aria-hidden="true">♡</span>
-        {{ unlocked() ? 'อ่านจดหมายถึงคนโปรด' : 'จับคู่การ์ดให้ครบเพื่อเปิดจดหมาย' }}
-      </button>
     }
     @case ('play') {
       <section class="panel">
@@ -193,19 +244,11 @@
             <button class="primary" type="button" [disabled]="!resultSaved() || busy() || hearts() === 0" (click)="start(item)">{{ won() && level() < maxLevel ? 'เล่นด่านถัดไป' : 'เล่นอีกครั้ง' }}</button>
             <button class="quiet" type="button" [disabled]="!resultSaved() || busy()" (click)="home()">เลือกเกมอื่น</button>
           </div>
-          @if (item.id === 'match' && unlocked() && resultSaved()) {
-            <button class="mail" type="button" (click)="screen.set('letter')">♡ เปิดจดหมาย</button>
+          @if (item.id === 'match' && won() && resultSaved()) {
+            <button class="mail" type="button" [disabled]="busy()" (click)="openEncouragement()">♡ ไปเติมกำลังใจ</button>
           }
         </section>
       }
-    }
-    @case ('letter') {
-      <section class="panel result letter">
-        <span aria-hidden="true">♡</span>
-        <h1>ถึงคนโปรด</h1>
-        @for (line of letter; track $index) { <p>{{ line }}</p> }
-        <button class="primary" type="button" (click)="home()">กลับไปเลือกเกม</button>
-      </section>
     }
   }
   }

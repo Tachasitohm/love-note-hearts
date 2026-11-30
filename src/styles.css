@@ -1,6 +1,6 @@
 :root { color-scheme: light; font-family: system-ui, sans-serif; color: #35243d; background: #fff5f8; }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 280px; min-height: 100vh; background: radial-gradient(ellipse at 80% 0, #fae4ed, transparent 55%); }
+body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 80% 0, #fae4ed, transparent 55%); }
 button { font: inherit; cursor: pointer; color: inherit; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid #702e71; outline-offset: 3px; }
 button:disabled { cursor: default; }
@@ -53,8 +53,6 @@ main { max-width: 59rem; margin: auto; padding: 0 1rem 2rem; }
 .math-answers .answer, .equation, .result { text-align: center; }
 .big-score { font-size: 4rem; color: #8d426a; }
 .actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
-.letter span { font-size: 3rem; color: #a24273; }
-.letter .primary { margin-top: 1.2rem; }
 @media (max-width: 640px) { .games { grid-template-columns: 1fr; } .hero { min-height: 10rem; } }
 .form { display: grid; gap: .8rem; margin: 1rem 0; }
 .form label { display: grid; gap: .4rem; font-weight: 650; }
@@ -118,3 +116,54 @@ main:has(.login-panel) {
 .question-list { padding-inline-start: 1.25rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
 .question-list li + li { margin-top: .4rem; }
 .success-note { color: #27533b; background: #e6f5e9; border-radius: .75rem; padding: .5rem .8rem; }
+
+.encouragement-entry { background: #f8dce8; }
+.encouragement-panel { text-align: center; }
+.encouragement-panel blockquote, .encouragement-list li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.encouragement-panel blockquote {
+  margin: 1rem 0;
+  padding: 1.25rem;
+  border-radius: 1rem;
+  background: #fff0f6;
+  color: #643453;
+  font-size: clamp(1.05rem, 4vw, 1.3rem);
+  line-height: 1.7;
+}
+.encouragement-list { text-align: start; padding-inline-start: 1.25rem; }
+.encouragement-list li + li { margin-top: .5rem; }
+
+.bar, main, main:has(.login-panel) {
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+.bar { padding-top: max(.9rem, env(safe-area-inset-top)); }
+main { padding-bottom: max(2rem, env(safe-area-inset-bottom)); }
+.brand { min-height: 44px; }
+.form input, .form textarea { min-width: 0; font-size: max(1rem, 16px); }
+.encouragement-panel blockquote img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: min(23rem, 45svh);
+  margin: 0 auto 1rem;
+  object-fit: contain;
+  border-radius: .8rem;
+}
+.encouragement-panel blockquote p { margin: 0; }
+@media (max-width: 480px) {
+  .hero { padding: 1.2rem; }
+  .hero-art { width: 3.5rem; }
+  .panel { padding: 1rem; }
+  .encouragement-panel blockquote { padding: .9rem; }
+  .game-card { gap: .35rem .65rem; }
+}
+@keyframes note-reveal {
+  from { transform: translateY(.65rem); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .encouragement-reveal { animation: note-reveal .38s ease-out both; }
+  .encouragement-stamp { animation: note-reveal .3s ease-out both; }
+}

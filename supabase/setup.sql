@@ -30,6 +30,27 @@ create table if not exists arcade_private.questions (
   id bigint generated always as identity primary key,
   prompt text not null check (char_length(prompt) between 1 and 500)
 );
+create table if not exists arcade_private.encouragements (
+  id bigint generated always as identity primary key,
+  body text not null check (char_length(body) between 1 and 1000)
+);
+alter table arcade_private.encouragements add column if not exists image_url text
+  check (char_length(image_url) <= 682700 and image_url ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$');
+create table if not exists arcade_private.encouragement_settings (
+  singleton boolean primary key default true check (singleton),
+  repeat_messages boolean not null default true
+);
+insert into arcade_private.encouragement_settings default values on conflict do nothing;
+
+create sequence if not exists arcade_private.encouragement_view_order;
+create table if not exists arcade_private.encouragement_views (
+  user_id uuid not null references arcade_private.members on delete cascade,
+  encouragement_id bigint not null references arcade_private.encouragements on delete cascade,
+  view_order bigint not null,
+  primary key (user_id, encouragement_id)
+);
+alter table arcade_private.encouragement_views add column if not exists consecutive_views integer
+  not null default 2 check (consecutive_views between 1 and 2);
 create table if not exists arcade_private.answers (
   request_id uuid primary key,
   user_id uuid not null references arcade_private.members on delete cascade,
@@ -71,6 +92,10 @@ declare
   player_account arcade_private.allowed_accounts%rowtype;
   acting_member_id uuid;
   next_question arcade_private.questions%rowtype;
+  next_encouragement arcade_private.encouragements%rowtype;
+  last_encouragement_id bigint;
+  last_encouragement_count integer;
+  repeat_messages boolean;
   round arcade_private.rounds%rowtype;
   request_id uuid;
   game_name text;
@@ -122,6 +147,14 @@ begin
   if member.role = 'owner' then
     if action = 'add_question' then
       insert into arcade_private.questions(prompt) values (trim(payload->>'prompt'));
+    elsif action = 'add_encouragement' then
+      insert into arcade_private.encouragements(body, image_url)
+        values (trim(payload->>'body'), payload->>'imageUrl');
+    elsif action = 'delete_encouragement' then
+      delete from arcade_private.encouragements where id = (payload->>'id')::bigint;
+    elsif action = 'set_encouragement_repeat' then
+      update arcade_private.encouragement_settings
+        set repeat_messages = (payload->>'repeat')::boolean where singleton;
     elsif action = 'edit_question' then
       update arcade_private.questions set prompt = trim(payload->>'prompt')
         where id = (payload->>'question')::bigint;
@@ -130,6 +163,9 @@ begin
       raise exception 'ใช้บัญชีคนเล่นสำหรับคำสั่งนี้';
     end if;
     return jsonb_build_object('role', 'owner',
+      'encouragementRepeat', (select config.repeat_messages from arcade_private.encouragement_settings config where config.singleton),
+      'encouragements', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'body', e.body, 'image_url', case when e.image_url is not null then 'attached' end) order by e.id desc), '[]')
+        from arcade_private.encouragements e),
       'questions', (select coalesce(jsonb_agg(to_jsonb(q) order by q.id desc), '[]')
         from arcade_private.questions q),
       'answers', (select coalesce(jsonb_agg(to_jsonb(a) order by a.created_at desc), '[]')
@@ -141,7 +177,7 @@ begin
           order by l.created_at desc limit 100 offset least(1000000, greatest(0, coalesce((payload->>'offset')::integer, 0)))) l));
   end if;
 
-  if action in ('add_question', 'edit_question', 'dashboard') then
+  if action in ('add_question', 'edit_question', 'add_encouragement', 'delete_encouragement', 'set_encouragement_repeat', 'dashboard') then
     raise exception 'ต้องใช้บัญชีเจ้าของ';
   end if;
 
@@ -192,7 +228,7 @@ begin
         unlocked = unlocked or (round.game = 'match' and victory)
         where user_id = member.user_id returning * into member;
     end if;
-  elsif action not in ('login', 'state', 'question', 'answer') then
+  elsif action not in ('login', 'state', 'question', 'answer', 'encouragement') then
     raise exception 'คำสั่งไม่ถูกต้อง';
   end if;
 
@@ -224,8 +260,39 @@ begin
     end if;
   end if;
 
+  if action = 'encouragement' then
+    select config.repeat_messages into repeat_messages
+      from arcade_private.encouragement_settings config where config.singleton;
+    select v.encouragement_id, v.consecutive_views
+      into last_encouragement_id, last_encouragement_count
+      from arcade_private.encouragement_views v
+      where v.user_id = member.user_id
+      order by v.view_order desc limit 1;
+
+    if last_encouragement_count = 1 then
+      select e.* into next_encouragement from arcade_private.encouragements e
+        where e.id = last_encouragement_id for key share;
+    end if;
+    if next_encouragement.id is null then
+      select e.* into next_encouragement from arcade_private.encouragements e
+        left join arcade_private.encouragement_views v
+          on v.encouragement_id = e.id and v.user_id = member.user_id
+        where e.id is distinct from last_encouragement_id and (v.view_order is null or repeat_messages)
+        order by v.view_order nulls first, e.id
+        limit 1 for key share of e;
+    end if;
+    if next_encouragement.id is not null then
+      insert into arcade_private.encouragement_views (user_id, encouragement_id, view_order, consecutive_views)
+        values (member.user_id, next_encouragement.id, nextval('arcade_private.encouragement_view_order'::regclass),
+          case when next_encouragement.id = last_encouragement_id then 2 else 1 end)
+        on conflict (user_id, encouragement_id) do update
+          set view_order = excluded.view_order, consecutive_views = excluded.consecutive_views;
+    end if;
+  end if;
+
   return jsonb_build_object('role', 'player', 'hearts', member.hearts, 'best', member.best,
     'levels', member.levels, 'level', current_level,
+    'encouragement', case when next_encouragement.id is not null then to_jsonb(next_encouragement) end,
     'won', case when action = 'finish' then (select r.won from arcade_private.rounds r where r.id = request_id) end,
     'unlocked', member.unlocked, 'question', case when action = 'question' and next_question.id is not null
       then to_jsonb(next_question) end, 'active', exists (select 1 from arcade_private.rounds
