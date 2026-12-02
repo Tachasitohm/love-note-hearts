@@ -8,6 +8,7 @@ interface RuntimeConfig { supabaseUrl: string; supabaseKey: string; demo?: boole
 interface RefillQuestion { id: number; prompt: string }
 interface Encouragement { id: number; body: string; image_url?: string | null }
 interface Dashboard {
+  playerHearts?: number | null;
   encouragements?: Encouragement[];
   encouragementRepeat?: boolean;
   questions: RefillQuestion[];
@@ -447,7 +448,7 @@ export class AppComponent {
         : await this.client!.rpc('arcade', { action: 'pending_questions' });
       if (error || !Array.isArray(data?.questions) || this.dashboard() !== dashboard
           || this.previewing() || this.busy()) return;
-      this.dashboard.set({ ...dashboard, questions: data.questions });
+      this.dashboard.set({ ...dashboard, questions: data.questions, playerHearts: data.playerHearts });
       this.closeAnsweredQuestionEditor(data.questions);
     } catch {
       // The next refresh can retry after a connection failure.

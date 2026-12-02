@@ -27,6 +27,7 @@ declare
   response text;
   hearts_before integer;
   pending_questions jsonb;
+  player_hearts integer;
   next_midnight timestamptz := (date_trunc('day', now() at time zone 'Asia/Bangkok')
     + interval '1 day') at time zone 'Asia/Bangkok';
 begin
@@ -98,14 +99,20 @@ begin
     select coalesce(jsonb_agg(to_jsonb(q) order by q.id desc), '[]')
       into pending_questions from arcade_private.questions q
       where not exists (select 1 from arcade_private.answers a where a.question_id = q.id);
+    select case when m.heart_refill_due_at <= now() then 5 else m.hearts end
+      into player_hearts
+      from arcade_private.allowed_accounts a
+      join arcade_private.members m on m.user_id = a.member_id
+      where a.role = 'player' and m.role = 'player';
     if action = 'pending_questions' then
-      return jsonb_build_object('questions', pending_questions);
+      return jsonb_build_object('questions', pending_questions, 'playerHearts', player_hearts);
     end if;
     return jsonb_build_object('role', 'owner',
       'encouragementRepeat', (select config.repeat_messages from arcade_private.encouragement_settings config where config.singleton),
       'encouragements', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'body', e.body, 'image_url', case when e.image_url is not null then 'attached' end) order by e.id desc), '[]')
         from arcade_private.encouragements e),
       'questions', pending_questions,
+      'playerHearts', player_hearts,
       'answers', (select coalesce(jsonb_agg(to_jsonb(a) order by a.created_at desc), '[]')
         from (select a.question_prompt as prompt, a.answer, a.created_at from arcade_private.answers a
           order by a.created_at desc limit 100 offset least(1000000, greatest(0, coalesce((payload->>'offset')::integer, 0)))) a),

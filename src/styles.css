@@ -186,3 +186,5 @@ main { padding-bottom: max(2rem, env(safe-area-inset-bottom)); }
   .encouragement-reveal { animation: note-reveal .38s ease-out both; }
   .encouragement-stamp { animation: note-reveal .3s ease-out both; }
 }
+
+.player-heart-summary { margin-bottom: .75rem; }

@@ -97,10 +97,10 @@ export class LocalDemo {
       }
       const questions = state.questions.filter(question =>
         !state.answers.some(answer => answer.questionId === question.id)).reverse();
-      if (action === 'pending_questions') return { questions };
+      if (action === 'pending_questions') return { questions, playerHearts: state.hearts };
       this.save();
       const offset = Number(payload['offset'] ?? 0);
-      return { role: this.role, encouragementRepeat: state.encouragementRepeat, encouragements: [...state.encouragements].reverse(), questions,
+      return { role: this.role, playerHearts: state.hearts, encouragementRepeat: state.encouragementRepeat, encouragements: [...state.encouragements].reverse(), questions,
         answers: state.answers.slice(offset, offset + 100), logins: state.logins.slice(offset, offset + 100) };
     }
 

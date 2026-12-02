@@ -39,7 +39,17 @@
         <button class="primary" type="button" [disabled]="busy()" (click)="openPreview()">ลองเล่น</button>
         <section class="question-config" aria-labelledby="player-hearts-title">
           <h2 id="player-hearts-title">หัวใจของเบบี๋</h2>
-          <button class="quiet" type="button" [disabled]="busy()" (click)="resetPlayerHearts()">รีเซ็ตหัวใจเป็น 5 ดวง</button>
+          @if (data.playerHearts != null) {
+            <div class="heart-balance player-heart-summary">
+              <span class="heart-count" aria-hidden="true">{{ '♥'.repeat(data.playerHearts) + '♡'.repeat(5 - data.playerHearts) }}</span>
+              <strong>{{ data.playerHearts }}/5 หัวใจ</strong>
+            </div>
+          } @else if (data.playerHearts === null) {
+            <p>เบบี๋ยังไม่ได้เข้าเล่นครั้งแรก</p>
+          } @else {
+            <p>ยังไม่มียอดหัวใจจากเซิร์ฟเวอร์</p>
+          }
+          <button class="quiet" type="button" [disabled]="busy() || data.playerHearts == null" (click)="resetPlayerHearts()">รีเซ็ตหัวใจเป็น 5 ดวง</button>
           @if (playerHeartsReset()) {
             <p class="success-note" role="status">เติมหัวใจให้เบบี๋แล้ว</p>
           }
