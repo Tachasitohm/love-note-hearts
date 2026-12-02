@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal, ElementRef, viewChild } from '@angular/core';
 import { BrickGame } from './brick-game';
 import { LocalDemo } from './local-demo';
 import { levelRules, maxLevel } from './levels';
@@ -70,6 +70,7 @@ export class AppComponent {
       .map(part => String(part).padStart(2, '0')).join(':');
   });
   readonly previewing = signal(false);
+  readonly playerHeartsReset = signal(false);
   private demoEmails?: RuntimeConfig['demoEmails'];
   readonly role = signal<'player' | 'owner' | null>(null);
   readonly ready = signal(false);
@@ -82,6 +83,8 @@ export class AppComponent {
   readonly encouragementSaved = signal(false);
   readonly questionSaved = signal(false);
   readonly editingQuestion = signal<number | null>(null);
+  private readonly questionInput = viewChild<ElementRef<HTMLTextAreaElement>>('prompt');
+  private refreshingQuestions = false;
   readonly dashboard = signal<Dashboard | null>(null);
   readonly logOffset = signal(0);
   readonly resultSaved = signal(false);
@@ -124,7 +127,12 @@ export class AppComponent {
   attempts = 0;
 
   constructor() {
+    const refresh = () => void this.refreshPendingQuestions();
+    const questionTimer = setInterval(refresh, 15_000);
+    document.addEventListener('visibilitychange', refresh);
     inject(DestroyRef).onDestroy(() => {
+      clearInterval(questionTimer);
+      document.removeEventListener('visibilitychange', refresh);
       this.clearTimers();
       this.clearRefillTimers();
     });
@@ -191,6 +199,7 @@ export class AppComponent {
       this.levels.set(state.levels ?? {});
     } else {
       this.dashboard.set(state);
+      this.closeAnsweredQuestionEditor(state.questions);
     }
     return state;
   }
@@ -229,6 +238,15 @@ export class AppComponent {
       }
     };
     this.heartTimer = setTimeout(refresh, Math.max(500, remaining + 100));
+  }
+
+  resetPlayerHearts(): void {
+    if (this.role() !== 'owner' || this.previewing()) return;
+    void this.run(async () => {
+      this.playerHeartsReset.set(false);
+      await this.rpc('reset_player_hearts', { offset: this.logOffset() });
+      this.playerHeartsReset.set(true);
+    });
   }
 
   openPreview(): void {
@@ -333,6 +351,7 @@ export class AppComponent {
       this.questionSaved.set(false);
       this.editingQuestion.set(null);
       this.dashboard.set(null);
+      this.playerHeartsReset.set(false);
       this.logOffset.set(0);
       this.clearRefillTimers();
       this.role.set(null);
@@ -416,6 +435,36 @@ export class AppComponent {
     });
   }
 
+  async refreshPendingQuestions(): Promise<void> {
+    const dashboard = this.dashboard();
+    if (!dashboard || this.role() !== 'owner' || this.previewing() || this.busy()
+        || this.refreshingQuestions || document.hidden) return;
+
+    this.refreshingQuestions = true;
+    try {
+      const { data, error } = this.demo
+        ? { data: this.demo.call('pending_questions', {}), error: null }
+        : await this.client!.rpc('arcade', { action: 'pending_questions' });
+      if (error || !Array.isArray(data?.questions) || this.dashboard() !== dashboard
+          || this.previewing() || this.busy()) return;
+      this.dashboard.set({ ...dashboard, questions: data.questions });
+      this.closeAnsweredQuestionEditor(data.questions);
+    } catch {
+      // The next refresh can retry after a connection failure.
+    } finally {
+      this.refreshingQuestions = false;
+    }
+  }
+
+  private closeAnsweredQuestionEditor(questions: RefillQuestion[]): void {
+    const edited = this.editingQuestion();
+    if (edited === null || questions.some(question => question.id === edited)) return;
+
+    const input = this.questionInput()?.nativeElement;
+    if (input) this.cancelEdit(input);
+    else this.editingQuestion.set(null);
+  }
+
   loadLogs(offset: number): void {
     void this.run(async () => {
       await this.rpc('dashboard', { offset });
@@ -454,7 +503,11 @@ export class AppComponent {
       const { id } = this.pendingStart;
       const state = await this.rpc('start', { id, game: game.id });
       this.pendingStart = undefined;
-      if (!state.active) throw new Error('หัวใจหมดแล้ว ตอบคำถามเพื่อเติมหัวใจก่อนเล่น');
+      if (!state.active) {
+        throw new Error(state.hearts === 0
+          ? 'หัวใจหมดแล้ว ตอบคำถามหรือรอเติมหัวใจก่อนเล่น'
+          : 'เริ่มเกมไม่ได้ กรุณาลองใหม่');
+      }
       this.roundId = id;
       this.level.set(state.level ?? 1);
       this.beginGame(game);

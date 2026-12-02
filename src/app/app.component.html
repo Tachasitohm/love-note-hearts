@@ -37,6 +37,13 @@
       <section class="panel owner">
         <h1>หน้า Admin</h1>
         <button class="primary" type="button" [disabled]="busy()" (click)="openPreview()">ลองเล่น</button>
+        <section class="question-config" aria-labelledby="player-hearts-title">
+          <h2 id="player-hearts-title">หัวใจของเบบี๋</h2>
+          <button class="quiet" type="button" [disabled]="busy()" (click)="resetPlayerHearts()">รีเซ็ตหัวใจเป็น 5 ดวง</button>
+          @if (playerHeartsReset()) {
+            <p class="success-note" role="status">เติมหัวใจให้เบบี๋แล้ว</p>
+          }
+        </section>
         <section class="question-config" aria-labelledby="question-title">
           <h2 id="question-title">เพิ่มคำถามเติมหัวใจ</h2>
           <form class="form" (submit)="$event.preventDefault(); saveQuestion(prompt.value, prompt)">
@@ -52,12 +59,12 @@
           </form>
           @if (questionSaved()) { <p class="success-note" role="status">บันทึกคำถามแล้ว</p> }
           <h3>คำถามที่ยังไม่ได้ตอบ ({{ data.questions.length }})</h3>
-          <button class="quiet" type="button" [disabled]="busy()" (click)="loadLogs(logOffset())">รีเฟรชคำถาม</button>
+          <button class="quiet" type="button" [disabled]="busy()" (click)="refreshPendingQuestions()">รีเฟรชคำถาม</button>
           <ul class="question-list">
             @for (item of data.questions; track item.id) {
               <li>{{ item.prompt }} <button class="quiet" type="button" [disabled]="busy()" (click)="editQuestion(item, prompt)">แก้ไข</button></li>
             }
-            @empty { <li>เพิ่มคำถามแรกเพื่อให้เบบี๋ใช้เติมหัวใจได้</li> }
+            @empty { <li>ไม่มีคำถามที่รอคำตอบ</li> }
           </ul>
         </section>
         <section class="question-config" aria-labelledby="encouragement-title">
@@ -115,7 +122,7 @@
       <strong>{{ hearts() }}/5 หัวใจ</strong>
     </div>
     @if (refillClock(); as clock) {
-      <span class="heart-refill"> <span role="timer">{{ clock }}</span></span>
+      <span class="heart-refill">เติมเต็มใน <span role="timer">{{ clock }}</span></span>
     }
     @if ((screen() === 'home' || (screen() === 'result' && resultSaved())) && hearts() < 5) {
       <button class="quiet" type="button" [disabled]="busy()" (click)="openRefill()">ตอบคำถามรับ 1 หัวใจ</button>

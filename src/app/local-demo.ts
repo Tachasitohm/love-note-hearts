@@ -2,12 +2,18 @@ import { levelRules, maxLevel } from './levels';
 
 type Role = 'owner' | 'player';
 
-const refillDelay = 6 * 60 * 60 * 1000;
+const hour = 60 * 60 * 1000;
+const thaiOffset = 7 * hour;
+const day = 24 * hour;
+
+function nextThaiMidnight(time: number): number {
+  return (Math.floor((time + thaiOffset) / day) + 1) * day - thaiOffset;
+}
 
 function freshState() {
   return {
     hearts: 5,
-    refillAt: null as number | null,
+    heartRefillDueAt: null as number | null,
     levels: {} as Record<string, number>,
     best: {} as Record<string, number>,
     unlocked: false,
@@ -58,12 +64,17 @@ export class LocalDemo {
     const state = this.state;
     let won: boolean | null = null;
     const clock = Date.now();
-    if (state.refillAt !== null && state.refillAt <= clock) {
+    if (state.heartRefillDueAt !== null && state.heartRefillDueAt <= clock) {
       state.hearts = 5;
-      state.refillAt = null;
+      state.heartRefillDueAt = null;
     }
+    const heartsBefore = state.hearts;
     if (action === 'login') state.logins.unshift({ role: this.role, created_at: now });
     if (this.role === 'owner') {
+      if (action === 'reset_player_hearts') {
+        state.hearts = 5;
+        state.heartRefillDueAt = null;
+      }
       if (action === 'add_question') {
         state.questions.push({ id: state.questions.length + 1, prompt: String(payload['prompt']).trim() });
       }
@@ -84,12 +95,16 @@ export class LocalDemo {
         if (!item || state.answers.some(answer => answer.questionId === item.id)) throw new Error('คำถามนี้ถูกตอบแล้วหรือไม่พบคำถาม');
         item.prompt = String(payload['prompt']).trim();
       }
+      const questions = state.questions.filter(question =>
+        !state.answers.some(answer => answer.questionId === question.id)).reverse();
+      if (action === 'pending_questions') return { questions };
       this.save();
       const offset = Number(payload['offset'] ?? 0);
-      return { role: this.role, encouragementRepeat: state.encouragementRepeat, encouragements: [...state.encouragements].reverse(), questions: state.questions.filter(question => !state.answers.some(answer => answer.questionId === question.id)).reverse(),
+      return { role: this.role, encouragementRepeat: state.encouragementRepeat, encouragements: [...state.encouragements].reverse(), questions,
         answers: state.answers.slice(offset, offset + 100), logins: state.logins.slice(offset, offset + 100) };
     }
 
+    if (action === 'reset_player_hearts' || action === 'pending_questions') throw new Error('ต้องใช้บัญชีเจ้าของ');
     if (action === 'start') {
       this.activeGame = state.hearts ? String(payload['game']) : '';
       this.activeLevel = state.levels[this.activeGame] ?? 1;
@@ -132,10 +147,16 @@ export class LocalDemo {
         state.encouragementSeen = [...state.encouragementSeen.filter(seen => seen !== id), id];
       }
     }
-    state.refillAt = state.hearts === 5 ? null : state.refillAt ?? clock + refillDelay;
+    if (state.hearts === 5) {
+      state.heartRefillDueAt = null;
+    } else if (state.hearts === 0 && (heartsBefore > 0 || state.heartRefillDueAt === null)) {
+      state.heartRefillDueAt = Math.min(state.heartRefillDueAt ?? Infinity, nextThaiMidnight(clock), clock + 6 * hour);
+    } else {
+      state.heartRefillDueAt ??= nextThaiMidnight(clock);
+    }
     this.save();
     return { role: this.role, hearts: state.hearts,
-      refillInMs: state.refillAt === null ? null : Math.max(0, state.refillAt - clock), best: state.best, unlocked: state.unlocked,
+      refillInMs: state.heartRefillDueAt === null ? null : Math.max(0, state.heartRefillDueAt - clock), best: state.best, unlocked: state.unlocked,
       active: Boolean(this.activeGame), level: this.activeLevel, levels: state.levels, won, question, encouragement };
   }
 

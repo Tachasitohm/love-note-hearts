@@ -1,5 +1,5 @@
 begin;
-alter table arcade_private.members add column if not exists refill_at timestamptz;
+alter table arcade_private.members add column if not exists heart_refill_due_at timestamptz;
 create index if not exists arcade_answers_question on arcade_private.answers (question_id);
 
 create or replace function public.arcade(action text, payload jsonb default '{}'::jsonb)
@@ -25,7 +25,10 @@ declare
   points integer;
   victory boolean;
   response text;
-  refill_delay constant interval := interval '6 hours';
+  hearts_before integer;
+  pending_questions jsonb;
+  next_midnight timestamptz := (date_trunc('day', now() at time zone 'Asia/Bangkok')
+    + interval '1 day') at time zone 'Asia/Bangkok';
 begin
   if auth.uid() is null then raise exception 'กรุณาเข้าสู่ระบบใหม่'; end if;
   if auth.jwt()->>'is_anonymous' = 'true' then
@@ -64,7 +67,13 @@ begin
   end if;
 
   if member.role = 'owner' then
-    if action = 'add_question' then
+    if action = 'reset_player_hearts' then
+      update arcade_private.members m
+        set hearts = 5, heart_refill_due_at = null
+        from arcade_private.allowed_accounts a
+        where a.role = 'player' and m.role = 'player' and m.user_id = a.member_id;
+      if not found then raise exception 'ให้เบบี๋เข้าเกมครั้งแรกก่อนเติมหัวใจ'; end if;
+    elsif action = 'add_question' then
       insert into arcade_private.questions(prompt) values (trim(payload->>'prompt'));
     elsif action = 'add_encouragement' then
       insert into arcade_private.encouragements(body, image_url)
@@ -83,16 +92,20 @@ begin
       end if;
       update arcade_private.questions set prompt = trim(payload->>'prompt')
         where id = (payload->>'question')::bigint;
-    elsif action not in ('login', 'state', 'dashboard') then
+    elsif action not in ('login', 'state', 'dashboard', 'pending_questions') then
       raise exception 'ใช้บัญชีคนเล่นสำหรับคำสั่งนี้';
+    end if;
+    select coalesce(jsonb_agg(to_jsonb(q) order by q.id desc), '[]')
+      into pending_questions from arcade_private.questions q
+      where not exists (select 1 from arcade_private.answers a where a.question_id = q.id);
+    if action = 'pending_questions' then
+      return jsonb_build_object('questions', pending_questions);
     end if;
     return jsonb_build_object('role', 'owner',
       'encouragementRepeat', (select config.repeat_messages from arcade_private.encouragement_settings config where config.singleton),
       'encouragements', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'body', e.body, 'image_url', case when e.image_url is not null then 'attached' end) order by e.id desc), '[]')
         from arcade_private.encouragements e),
-      'questions', (select coalesce(jsonb_agg(to_jsonb(q) order by q.id desc), '[]')
-        from arcade_private.questions q
-        where not exists (select 1 from arcade_private.answers a where a.question_id = q.id)),
+      'questions', pending_questions,
       'answers', (select coalesce(jsonb_agg(to_jsonb(a) order by a.created_at desc), '[]')
         from (select a.question_prompt as prompt, a.answer, a.created_at from arcade_private.answers a
           order by a.created_at desc limit 100 offset least(1000000, greatest(0, coalesce((payload->>'offset')::integer, 0)))) a),
@@ -102,14 +115,16 @@ begin
           order by l.created_at desc limit 100 offset least(1000000, greatest(0, coalesce((payload->>'offset')::integer, 0)))) l));
   end if;
 
-  if action in ('add_question', 'edit_question', 'add_encouragement', 'delete_encouragement', 'set_encouragement_repeat', 'dashboard') then
+  if action in ('reset_player_hearts', 'add_question', 'edit_question', 'add_encouragement', 'delete_encouragement', 'set_encouragement_repeat', 'dashboard', 'pending_questions') then
     raise exception 'ต้องใช้บัญชีเจ้าของ';
   end if;
 
-  if member.refill_at <= now() then
-    update arcade_private.members set hearts = 5, refill_at = null
+  if member.heart_refill_due_at <= now() then
+    update arcade_private.members set hearts = 5, heart_refill_due_at = null
       where user_id = member.user_id returning * into member;
   end if;
+
+  hearts_before := member.hearts;
 
   if action = 'start' then
     request_id := (payload->>'id')::uuid;
@@ -218,17 +233,21 @@ begin
     end if;
   end if;
 
-  if member.hearts < 5 and member.refill_at is null then
-    update arcade_private.members set refill_at = now() + refill_delay
+  if member.hearts = 0 and (hearts_before > 0 or member.heart_refill_due_at is null) then
+    update arcade_private.members
+      set heart_refill_due_at = least(heart_refill_due_at, next_midnight, now() + interval '6 hours')
       where user_id = member.user_id returning * into member;
-  elsif member.hearts = 5 and member.refill_at is not null then
-    update arcade_private.members set refill_at = null
+  elsif member.hearts < 5 and member.heart_refill_due_at is null then
+    update arcade_private.members set heart_refill_due_at = next_midnight
+      where user_id = member.user_id returning * into member;
+  elsif member.hearts = 5 and member.heart_refill_due_at is not null then
+    update arcade_private.members set heart_refill_due_at = null
       where user_id = member.user_id returning * into member;
   end if;
 
   return jsonb_build_object('role', 'player',
-    'refillInMs', case when member.refill_at is not null
-      then greatest(0, extract(epoch from (member.refill_at - now())) * 1000) end, 'hearts', member.hearts, 'best', member.best,
+    'refillInMs', case when member.heart_refill_due_at is not null
+      then greatest(0, extract(epoch from (member.heart_refill_due_at - now())) * 1000) end, 'hearts', member.hearts, 'best', member.best,
     'levels', member.levels, 'level', current_level,
     'encouragement', case when next_encouragement.id is not null then to_jsonb(next_encouragement) end,
     'won', case when action = 'finish' then (select r.won from arcade_private.rounds r where r.id = request_id) end,
