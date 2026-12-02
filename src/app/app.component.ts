@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { BrickGame } from './brick-game';
 import { LocalDemo } from './local-demo';
 import { levelRules, maxLevel } from './levels';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
@@ -16,6 +17,7 @@ interface Dashboard {
 interface ArcadeState extends Dashboard {
   role: 'player' | 'owner';
   hearts: number;
+  refillInMs?: number | null;
   best: Partial<Record<GameId, number>>;
   active: boolean;
   won: boolean | null;
@@ -26,10 +28,11 @@ interface ArcadeState extends Dashboard {
 }
 
 const games = [
-  { id: 'match', icon: '♡', name: 'จับคู่การ์ด', detail: 'เปิดหาคู่ให้ครบ ยิ่งพลิกพลาดน้อยยิ่งได้คะแนนสูง' },
-  { id: 'tap', icon: '✿', name: 'แตะดอกไม้', detail: 'แตะดอกไม้ก่อนย้ายช่อง ยิ่งด่านสูงยิ่งย้ายเร็ว' },
-  { id: 'sequence', icon: '✦', name: 'จำลำดับ', detail: 'ดูแสงแล้วแตะตามลำดับ แต่ละรอบจะยาวขึ้น' },
-  { id: 'math', icon: '+', name: 'คิดเลขไว', detail: 'พิมพ์คำตอบให้ทัน ก่อนโจทย์ยากขึ้นและเวลาลดลง' },
+  { id: 'match', icon: '♡', name: 'จับคู่การ์ด' },
+  { id: 'tap', icon: '✿', name: 'แตะดอกไม้' },
+  { id: 'sequence', icon: '✦', name: 'จำลำดับ' },
+  { id: 'math', icon: '+', name: 'คิดเลขไว' },
+  { id: 'brick', icon: '◈', name: 'ตีลูกเด้ง' },
 ] as const;
 
 type Game = typeof games[number];
@@ -46,6 +49,7 @@ function shuffled<T>(items: readonly T[]): T[] {
 
 @Component({
   selector: 'app-root',
+  imports: [BrickGame],
   templateUrl: './app.component.html',
 })
 export class AppComponent {
@@ -55,6 +59,17 @@ export class AppComponent {
   private pendingAnswer?: { id: string; question: number; questionPrompt: string; answer: string };
   readonly demoMode = signal(false);
   private demo?: LocalDemo;
+  private preview?: LocalDemo;
+  private heartTimer?: ReturnType<typeof setTimeout>;
+  private heartCountdown?: ReturnType<typeof setInterval>;
+  private readonly refillSeconds = signal<number | null>(null);
+  readonly refillClock = computed(() => {
+    const seconds = this.refillSeconds();
+    if (seconds === null) return null;
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(part => String(part).padStart(2, '0')).join(':');
+  });
+  readonly previewing = signal(false);
   private demoEmails?: RuntimeConfig['demoEmails'];
   readonly role = signal<'player' | 'owner' | null>(null);
   readonly ready = signal(false);
@@ -81,7 +96,8 @@ export class AppComponent {
       match: 'จับคู่ครบ ' + rules.pairs + ' คู่ ภายใน ' + rules.attempts + ' ครั้ง',
       tap: 'แตะดอกไม้ให้ได้ ' + rules.tapGoal + ' คะแนน',
       sequence: 'จำถูก ' + rules.sequenceGoal + ' รอบ',
-      math: 'จบเกมด้วยอย่างน้อย ' + rules.mathGoal + ' คะแนน',
+      math: 'เป้า ' + rules.mathGoal + ' คะแนน',
+      brick: '',
     };
   });
   private readonly formatDate = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
@@ -108,7 +124,10 @@ export class AppComponent {
   attempts = 0;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.clearTimers());
+    inject(DestroyRef).onDestroy(() => {
+      this.clearTimers();
+      this.clearRefillTimers();
+    });
     void this.connect();
   }
 
@@ -159,19 +178,83 @@ export class AppComponent {
   }
 
   private async rpc(action: string, payload: Record<string, unknown> = {}): Promise<ArcadeState> {
-    const { data, error } = this.demo
-      ? { data: this.demo.call(action, payload), error: null }
+    const local = this.preview ?? this.demo;
+    const { data, error } = local
+      ? { data: local.call(action, payload), error: null }
       : await this.client!.rpc('arcade', { action, payload });
     if (error) throw error;
     const state = data as ArcadeState;
     if (state.role === 'player') {
       this.hearts.set(state.hearts);
+      this.scheduleRefill(state.refillInMs);
       this.best.set(state.best);
       this.levels.set(state.levels ?? {});
     } else {
       this.dashboard.set(state);
     }
     return state;
+  }
+
+  private clearRefillTimers(): void {
+    clearTimeout(this.heartTimer);
+    clearInterval(this.heartCountdown);
+    this.refillSeconds.set(null);
+  }
+
+  private scheduleRefill(remaining?: number | null): void {
+    this.clearRefillTimers();
+    if (remaining == null) return;
+
+    const deadline = Date.now() + remaining;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      this.refillSeconds.set(seconds);
+      if (seconds === 0) clearInterval(this.heartCountdown);
+    };
+    this.heartCountdown = setInterval(tick, 250);
+    tick();
+
+    const refresh = async () => {
+      if (this.busy()) {
+        this.heartTimer = setTimeout(refresh, 500);
+        return;
+      }
+      this.busy.set(true);
+      try {
+        await this.rpc('state');
+      } catch {
+        this.heartTimer = setTimeout(refresh, 30_000);
+      } finally {
+        this.busy.set(false);
+      }
+    };
+    this.heartTimer = setTimeout(refresh, Math.max(500, remaining + 100));
+  }
+
+  openPreview(): void {
+    if (this.role() !== 'owner' || this.busy()) return;
+    void this.run(async () => {
+      this.preview = new LocalDemo('baby-arcade-owner-preview', true);
+      this.preview.enter('player');
+      await this.rpc('state');
+      this.previewing.set(true);
+      this.screen.set('home');
+    });
+  }
+
+  closePreview(): void {
+    if (!this.preview || this.busy()) return;
+    this.clearTimers();
+    this.clearRefillTimers();
+    this.preview = undefined;
+    this.pendingStart = undefined;
+    this.pendingAnswer = undefined;
+    this.game.set(null);
+    this.refill.set(null);
+    this.encouragement.set(null);
+    this.screen.set('home');
+    this.error.set('');
+    this.previewing.set(false);
   }
 
   private async loadSession(): Promise<void> {
@@ -227,7 +310,9 @@ export class AppComponent {
   }
 
   logout(): void {
+    this.closePreview();
     void this.run(async () => {
+      this.clearRefillTimers();
       if (this.screen() === 'play') {
         this.clearTimers();
         if (this.roundId) await this.rpc('finish', { id: this.roundId, score: 0 });
@@ -249,6 +334,7 @@ export class AppComponent {
       this.editingQuestion.set(null);
       this.dashboard.set(null);
       this.logOffset.set(0);
+      this.clearRefillTimers();
       this.role.set(null);
       this.screen.set('home');
     });
@@ -340,7 +426,7 @@ export class AppComponent {
   openRefill(): void {
     void this.run(async () => {
       const state = await this.rpc('question');
-      if (state.hearts !== 0) throw new Error('ตอบคำถามเติมหัวใจได้เมื่อหัวใจหมด');
+      if (state.hearts >= 5) { this.screen.set('home'); return; }
       this.pendingAnswer = undefined;
       this.refill.set(state.question);
       this.screen.set('refill');
@@ -393,7 +479,7 @@ export class AppComponent {
     } else if (game.id === 'sequence') {
       this.sequence = [];
       this.nextSequence();
-    } else {
+    } else if (game.id === 'math') {
       this.newProblem();
       this.startClock(this.rules().mathSeconds);
     }
@@ -472,7 +558,8 @@ export class AppComponent {
   solve(value: string): void {
     const problem = this.problem();
     if (!problem || !/^\d+$/.test(value.trim()) || !this.clockActive()) return;
-    this.score.update(value => Number(value) === problem.answer ? value + 1 : Math.max(0, value - 1));
+    const correct = Number(value) === problem.answer;
+    this.score.update(points => correct ? points + 1 : Math.max(0, points - 1));
     this.newProblem();
   }
 
@@ -518,7 +605,7 @@ export class AppComponent {
     return false;
   }
 
-  private finish(): void {
+  finish(): void {
     this.clearTimers();
     this.resultSaved.set(false);
     this.screen.set('result');

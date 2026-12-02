@@ -61,7 +61,26 @@ main { max-width: 59rem; margin: auto; padding: 0 1rem 2rem; }
 .form textarea { resize: vertical; }
 .mode { margin-top: .75rem; }
 .notice { padding: .75rem 1rem; color: #7a2337; background: #fce0e5; border-radius: .8rem; }
-.heart-bar { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; margin-bottom: .75rem; }
+.heart-bar { display: flex; gap: .55rem 1rem; align-items: center; flex-wrap: wrap; margin: 0 auto 1rem; padding: .6rem .8rem; border: 1px solid #efdce8; border-radius: 1rem; background: #fff9fcd9; }
+.heart-balance { display: flex; align-items: center; gap: .6rem; }
+.heart-refill { display: inline-flex; align-items: baseline; gap: .4rem; font-size: .875rem; color: #68445f; }
+.heart-refill [role="timer"] { color: #752c59; font-weight: 750; font-variant-numeric: tabular-nums; }
+.heart-bar > button { margin-inline-start: auto; }
+.game-panel { padding: clamp(.9rem, 3vw, 1.5rem); }
+.brick-panel { max-width: 29rem; }
+.game-header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: .65rem; margin-bottom: .85rem; }
+.game-header h1 { font-size: clamp(1.6rem, 5vw, 2.25rem); margin: .2rem 0 0; }
+.game-level { font-size: .8rem; font-weight: 750; color: #80516f; }
+.game-goal { margin: .2rem 0 0; font-size: .85rem; }
+.game-stats { margin: 0; align-items: center; }
+.game-stats span { white-space: nowrap; }
+.game-stats strong { font-variant-numeric: tabular-nums; }
+.game-footer { display: flex; justify-content: center; margin-top: .9rem; padding-top: .7rem; border-top: 1px solid #f1e3ed; }
+.surrender { color: #804460; background: transparent; border-color: transparent; font-size: .875rem; }
+.surrender:hover:not(:disabled) { background: #fbedf3; }
+@media (max-width: 420px) {
+  .heart-bar > button { margin-inline-start: 0; }
+}
 .heart-count { color: #a53366; font-size: 1.4rem; letter-spacing: .14em; }
 .game-card:disabled, .primary:disabled { opacity: .65; }
 .owner { max-width: 48rem; }

@@ -1,3 +1,8 @@
+-- Existing installations should run arcade-update.sql instead.
+begin;
+alter table arcade_private.members add column if not exists refill_at timestamptz;
+create index if not exists arcade_answers_question on arcade_private.answers (question_id);
+
 create or replace function public.arcade(action text, payload jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -21,6 +26,7 @@ declare
   points integer;
   victory boolean;
   response text;
+  refill_delay constant interval := interval '6 hours';
 begin
   if auth.uid() is null then raise exception 'กรุณาเข้าสู่ระบบใหม่'; end if;
   if auth.jwt()->>'is_anonymous' = 'true' then
@@ -70,9 +76,14 @@ begin
       update arcade_private.encouragement_settings
         set repeat_messages = (payload->>'repeat')::boolean where singleton;
     elsif action = 'edit_question' then
+      perform 1 from arcade_private.questions
+        where id = (payload->>'question')::bigint for update;
+      if not found then raise exception 'ไม่พบคำถาม'; end if;
+      if exists (select 1 from arcade_private.answers a where a.question_id = (payload->>'question')::bigint) then
+        raise exception 'คำถามนี้ถูกตอบแล้ว';
+      end if;
       update arcade_private.questions set prompt = trim(payload->>'prompt')
         where id = (payload->>'question')::bigint;
-      if not found then raise exception 'ไม่พบคำถาม'; end if;
     elsif action not in ('login', 'state', 'dashboard') then
       raise exception 'ใช้บัญชีคนเล่นสำหรับคำสั่งนี้';
     end if;
@@ -81,7 +92,8 @@ begin
       'encouragements', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'body', e.body, 'image_url', case when e.image_url is not null then 'attached' end) order by e.id desc), '[]')
         from arcade_private.encouragements e),
       'questions', (select coalesce(jsonb_agg(to_jsonb(q) order by q.id desc), '[]')
-        from arcade_private.questions q),
+        from arcade_private.questions q
+        where not exists (select 1 from arcade_private.answers a where a.question_id = q.id)),
       'answers', (select coalesce(jsonb_agg(to_jsonb(a) order by a.created_at desc), '[]')
         from (select a.question_prompt as prompt, a.answer, a.created_at from arcade_private.answers a
           order by a.created_at desc limit 100 offset least(1000000, greatest(0, coalesce((payload->>'offset')::integer, 0)))) a),
@@ -95,10 +107,15 @@ begin
     raise exception 'ต้องใช้บัญชีเจ้าของ';
   end if;
 
+  if member.refill_at <= now() then
+    update arcade_private.members set hearts = 5, refill_at = null
+      where user_id = member.user_id returning * into member;
+  end if;
+
   if action = 'start' then
     request_id := (payload->>'id')::uuid;
     game_name := payload->>'game';
-    if game_name is null or game_name not in ('match','tap','sequence','math') then
+    if game_name is null or game_name not in ('match','tap','sequence','math','brick') then
       raise exception 'เกมนี้ไม่มีอยู่';
     end if;
     select * into round from arcade_private.rounds where id = request_id and user_id = member.user_id;
@@ -130,6 +147,7 @@ begin
         when 'tap' then coalesce(9 + round.level * 2, 12)
         when 'sequence' then coalesce(2 + round.level, 4)
         when 'math' then coalesce(4 + round.level, 8)
+        when 'brick' then 180
         end;
       update arcade_private.rounds set won = victory, score = points where id = request_id;
       update arcade_private.members set
@@ -146,23 +164,20 @@ begin
     raise exception 'คำสั่งไม่ถูกต้อง';
   end if;
 
-  if action = 'question' and member.hearts <> 0 then
-    raise exception 'ตอบคำถามเติมหัวใจได้เมื่อหัวใจหมด';
-  end if;
-  if action in ('question', 'answer') then
+  if action in ('question', 'answer') and member.hearts < 5 then
     select q.* into next_question from arcade_private.questions q
     where not exists (
       select 1 from arcade_private.answers a
       where a.question_id = q.id and a.user_id = member.user_id
     )
-    order by q.id limit 1;
+    order by q.id limit 1 for update of q;
   end if;
   if action = 'answer' then
     request_id := (payload->>'id')::uuid;
     if not exists (select 1 from arcade_private.answers a
       where a.request_id = (payload->>'id')::uuid and a.user_id = member.user_id) then
       response := trim(payload->>'answer');
-      if member.hearts <> 0 then raise exception 'ตอบคำถามเติมหัวใจได้เมื่อหัวใจหมด'; end if;
+      if member.hearts >= 5 then raise exception 'หัวใจเต็มแล้ว'; end if;
       if next_question.id is null or next_question.id is distinct from (payload->>'question')::bigint
         or (payload ? 'questionPrompt' and next_question.prompt is distinct from (payload->>'questionPrompt')) then
         raise exception 'คำถามเปลี่ยนแล้ว กรุณาเปิดหน้าเติมหัวใจใหม่';
@@ -204,7 +219,17 @@ begin
     end if;
   end if;
 
-  return jsonb_build_object('role', 'player', 'hearts', member.hearts, 'best', member.best,
+  if member.hearts < 5 and member.refill_at is null then
+    update arcade_private.members set refill_at = now() + refill_delay
+      where user_id = member.user_id returning * into member;
+  elsif member.hearts = 5 and member.refill_at is not null then
+    update arcade_private.members set refill_at = null
+      where user_id = member.user_id returning * into member;
+  end if;
+
+  return jsonb_build_object('role', 'player',
+    'refillInMs', case when member.refill_at is not null
+      then greatest(0, extract(epoch from (member.refill_at - now())) * 1000) end, 'hearts', member.hearts, 'best', member.best,
     'levels', member.levels, 'level', current_level,
     'encouragement', case when next_encouragement.id is not null then to_jsonb(next_encouragement) end,
     'won', case when action = 'finish' then (select r.won from arcade_private.rounds r where r.id = request_id) end,
@@ -213,3 +238,6 @@ begin
       where user_id = member.user_id and won is null));
 end;
 $$;
+revoke all on function public.arcade(text, jsonb) from public, anon;
+grant execute on function public.arcade(text, jsonb) to authenticated;
+commit;
